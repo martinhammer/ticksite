@@ -32,6 +32,7 @@ Key features that are available now:
 * per track Analytics screen
 * dashboard widget
 * export and import functionality
+* full functionality is available in phone browser
 
 ### Tickdroid
 * connect to Tickbuddy with an app password
@@ -56,9 +57,10 @@ Key features that are available now:
 These are some of the planned features (not in the order of priority):
 
 * Setting and tracking of targets, goals and expectations
-* Defining groups of tracks
 * Stats and analytics in Tickdroid
 * Improved analytics in Tickbuddy
+* Configurable reminders in Tickdroid
+* Defining groups of tracks
 * Remote MCP server
 * TickRED: Tickbuddy node for Node-RED
 * Migration options from other tools
