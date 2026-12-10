@@ -4,7 +4,7 @@ description = "MCP server that lets AI agents interact with Tickbuddy"
 weight = 3
 +++
 
-This page describes TickLLMe 0.2.0, released 22 November 2026.
+This page describes TickLLMe 0.3.0, released 10 December 2026.
 
 ## NAME
 
@@ -23,7 +23,7 @@ tickllme --version
 
 ## DESCRIPTION
 
-TickLLMe lets Claude, or another AI assistant that supports MCP (the Model Context Protocol), answer questions about your Tickbuddy journal: "how's my exercise streak?", "what did I tick yesterday?". If you allow it, it can also record things ("I had three coffees", "tick the nightly backup and note it finished at 02:14") and create tracks.
+TickLLMe lets Claude, or another AI assistant that supports MCP (the Model Context Protocol), answer questions about your Tickbuddy journal: "how's my exercise streak?", "what did I tick yesterday?", "which goals still need something today?". If you allow it, it can also record things ("I had three coffees", "tick the nightly backup and note it finished at 02:14"), create tracks and set goals.
 
 TickLLMe runs on your own computer and talks only to your Nextcloud. Your assistant starts it and talks to it over standard input and output, so you rarely run it yourself. You choose what the assistant may do with an access level (see LEVELS), and private tracks stay hidden unless you turn them on.
 
@@ -51,11 +51,15 @@ Dates are `YYYY-MM-DD`, `today`, `yesterday` or `-N` for N days ago, in your com
 
 Writing a note replaces the day's note. Appending adds the text on a new line instead, and a line the note already holds is skipped, so an assistant logging several activities a day can append safely.
 
+### Goals
+
+A track can have a goal: a target it should meet in each period, such as "At least 3 times per week". Each period is met or missed, and a goal streak counts the periods met in a row ("3-week goal streak"). Tickbuddy works out how each goal stands, and the assistant reports it in Tickbuddy's own words rather than counting entries itself.
+
 ## INSTALLATION
 
 ### Claude Desktop
 
-Download `tickllme-v0.2.0.mcpb` from the [latest release](https://github.com/martinhammer/tickllme/releases/latest) and add it under Extensions in Claude Desktop. Then sign in and choose the access level in the extension's settings (see SETTINGS). It runs on macOS, Windows and Linux.
+Download `tickllme-v0.3.0.mcpb` from the [latest release](https://github.com/martinhammer/tickllme/releases/latest) and add it under Extensions in Claude Desktop. Then sign in and choose the access level in the extension's settings (see SETTINGS). It runs on macOS, Windows and Linux.
 
 ### Claude Code
 
@@ -97,9 +101,9 @@ The access level decides which tools your assistant sees. Tools above the level 
 
 | Level | Your assistant can |
 |---|---|
-| 1 | Only read your journal: tracks, days, ticks, notes and stats. The default. |
+| 1 | Only read your journal: tracks, days, ticks, notes, stats and goals. The default. |
 | 2 | Also tick and untick, change counters, log numbers and choices, and write notes. |
-| 3 | Also create and rename tracks, and rename a choice track's options. |
+| 3 | Also create and rename tracks, rename a choice track's options, and set and end goals. |
 
 ## TOOLS
 
@@ -108,7 +112,7 @@ Each tool answers with JSON that includes `today`. An error comes back as one pl
 ### Level 1: reading
 
 `list_tracks`
-- The tracks in journal order: id, name, type and whether archived. A number track adds its unit, decimal places and whether it allows negative values. A choice track adds its options in order, each with its place and label, and whether they are an ordered scale. A track of a type newer than TickLLMe shows that type's name, and can be read but not set.
+- The tracks in journal order: id, name, type and whether archived. A number track adds its unit, decimal places and whether it allows negative values. A choice track adds its options in order, each with its place and label, and whether they are an ordered scale. A track of a type newer than TickLLMe shows that type's name, and can be read but not set. A track with a goal adds its current `goal`, with its `sentence` as Tickbuddy writes it ("At least 3 times per week").
 - `include_archived`: include archived tracks.
 
 `get_day`
@@ -127,8 +131,8 @@ Each tool answers with JSON that includes `today`. An error comes back as one pl
 - `track`: only this track.
 
 `get_stats`
-- The statistics Tickbuddy shows on Analytics, per track: the total, the weekly mean, the last 7 days, and the current and longest streak and break. On number and choice tracks, the counts are of days with an entry. `maxValue` and `minValue` are the highest and lowest number on a number track, or place on a choice track with an ordered scale, and `null` on a choice track with a plain list.
-- `track`: only this track. Default: every track.
+- The statistics Tickbuddy shows on Analytics, per track: the total, the weekly mean, the last 7 days, and the current and longest streak and break. On number and choice tracks, the counts are of days with an entry. `maxValue` and `minValue` are the highest and lowest number on a number track, or place on a choice track with an ordered scale, and `null` on a choice track with a plain list. A track with a goal adds `goal`: how it stands in Tickbuddy's words (`standing`), its `state`, such as `neededToday`, the goal streak and the periods met.
+- `track`: only this track. Default: every track. With a goal, also its earlier goals with their results.
 - `include_runs`: also list every streak and break. Needs `track`.
 - `from`, `to`: count only this period. Default: from the first tick to today. Comparing two years is two calls. A period needs a server with period statistics (feature flag `statsPeriod`).
 
@@ -143,7 +147,7 @@ Each tool answers with JSON that includes `today`. An error comes back as one pl
 - `append_note`: add this to the day's note on a new line. A line already there is skipped. Not with `note`.
 
 `add_to_counter`
-- Adds to a counter on one day, or takes away with a negative number, never going below 0. Optionally with a note. **Not safe to repeat**: each call counts again.
+- Adds to a counter on one day, or takes away with a negative number, never going below 0. Optionally with a note. **Not safe to repeat**: each call counts again. A lost answer is retried only on a server that recognises retries (feature flag `idempotencyKey`), so one call never counts twice.
 - `track`: the counter. Required.
 - `delta`: how much to add, not 0. Required.
 - `date`, `note`, `append_note`: as for `set_tick`.
@@ -155,10 +159,10 @@ Each tool answers with JSON that includes `today`. An error comes back as one pl
 - `date`: the day. Default: today.
 - `append`: add the text on a new line instead of replacing the note. A line already there is skipped. Needs a server with appending (feature flag `notesAppend`).
 
-### Level 3: tracks
+### Level 3: tracks and goals
 
 `create_track`
-- Adds a new track at the end of the journal.
+- Adds a new track at the end of the journal. A lost answer is retried only on a server that recognises retries (feature flag `idempotencyKey`), so one call never creates two tracks.
 - `name`: the new track's name. Required.
 - `type`: `yes/no`, `counter`, `number` or `choice`. Required.
 - `unit`: number only. The unit, such as `km` or `°C`. Default: none.
@@ -178,7 +182,23 @@ Each tool answers with JSON that includes `today`. An error comes back as one pl
 - `option`: the option, by its current label, `"#N"` for the option in place N, or N as a number. Required.
 - `label`: the new label. Required.
 
-A number track's unit, decimal places and negative values, and a choice track's ordered scale, can only be changed in Tickbuddy on the web.
+`set_goal`
+- Sets a track's goal, or changes it from today. Finished periods keep their results, and the goal streak starts afresh if the period changes. The assistant says the goal and waits for your yes first.
+- `track`: the track. Required.
+- `comparison`: `atLeast`, `atMost`, `exactly` or `between`. Required.
+- `value`: the target. On a Yes/No or choice track, how many days; on a counter, a whole number; on a number track, an amount such as `20` or `10.4`. With `between`, the lower end. Required.
+- `value2`: `between` only. The upper end.
+- `period`: `day`, `week` or `month`. Required.
+- `every`: how many days, weeks or months one period holds, 1 to 99. Default: 1. Every 2 weeks is `every` 2 with `period` `week`.
+- `aggregate`: number only. `sum` (in total over the period) or `average` (of the days with an entry).
+- `options`: choice only. The options whose days count, each by its label, `"#N"` or N as a number.
+- `since`: the first day, only for a track without a goal. Default: today. A change to an existing goal always starts today.
+
+`end_goal`
+- Ends a track's goal from today. Finished periods keep their results; a goal that started today is removed. The assistant says which goal ends and waits for your yes first.
+- `track`: the track. Required.
+
+A number track's unit, decimal places and negative values, and a choice track's ordered scale, can only be changed in Tickbuddy on the web. So can fixing a goal's past results or deleting a goal.
 
 ### Prompts
 
@@ -215,7 +235,7 @@ Show who is signed in, at which server, where the sign-in comes from, and the Ti
 ```
 $ tickllme status
 Signed in as martin at https://cloud.example.com · from TickLLMe's settings
-Tickbuddy 3.2.0
+Tickbuddy 3.3.0
 ```
 
 ### help, --version
@@ -266,9 +286,11 @@ Things to ask your assistant:
 - "How's my exercise streak?"
 - "What did I tick yesterday?"
 - "Compare my running in 2025 and 2026."
+- "Which goals still need something today?"
 - "I had three coffees." (level 2)
 - "Tick the nightly backup and note it finished at 02:14." (level 2)
 - "Create a track called Coding and tick the days in 2026 I made a contribution on GitHub." (level 3)
+- "Set a goal to run at least 20 km a week." (level 3)
 
 ## SEE ALSO
 

@@ -4,7 +4,7 @@ description = "Command-line client for Tickbuddy"
 weight = 2
 +++
 
-This page describes Tickcli 0.2.0, released 22 November 2026.
+This page describes Tickcli 0.3.0, released 10 December 2026.
 
 ## NAME
 
@@ -29,6 +29,7 @@ tickcli ticks [track] [-d date | --from date [--to date] | --year YYYY]
 tickcli week [--private]
 tickcli notes [--from date] [--to date]
 tickcli stats [track] [--from date] [--to date] [--year YYYY]
+tickcli goals [track] [--needed | --needed-at-start]
 tickcli export [--private]
 
 tickcli help [command]
@@ -84,12 +85,20 @@ Each track can have a note for each day, of up to 500 characters. `tick`, `untic
 - `--append-note text`, or `--note text --append`, adds the text to the note on a new line instead.
 - When appending, text the note already holds is skipped, so running the same command again changes nothing. `--force-duplicate` appends it anyway.
 
+### Goals
+
+A track can have a goal: a target it should meet in each period, such as "At least 3 times per week" or "At most 30 per week". Each period is met or missed, and a goal streak counts the periods met in a row, in the goal's unit ("3-week goal streak"). "Streak" alone means days.
+
+The today view, `tracks`, `week` and `stats` show goals, and `goals` lists them. Goals are set and changed in Tickbuddy on the web or in Tickdroid. They need a server with goals (feature flag `goals`).
+
 ### Retries
 
-A request that is safe to repeat is retried up to 3 times, after 1, 2 and 4 seconds, when the server can't be reached. `--retries n` changes how many times. Two kinds of request are never retried, because a retry could log the same thing twice if the server got the first one and only the answer was lost:
+A request that is safe to repeat is retried up to 3 times, after 1, 2 and 4 seconds, when the server can't be reached. `--retries n` changes how many times. Two kinds of request could log the same thing twice if the server got the first one and only the answer was lost:
 
-- `add`. When `add` fails with exit status 5, check with `tickcli` before adding again.
+- `add`.
 - An append with `--force-duplicate`.
+
+A server that recognises retries (feature flag `idempotencyKey`) answers a retry of these with its first answer, so Tickcli retries them too. On a server without it they are never retried: when `add` fails with exit status 5, check with `tickcli` before adding again.
 
 ### Installation
 
@@ -106,6 +115,8 @@ macOS may block the downloaded binary because it isn't signed. Run `xattr -d com
 ### tickcli
 
 Show today's tracks with their values and notes. Use `-d` for another day, and `--private` and `--archived` to include those tracks.
+
+At a terminal, a track with a goal adds its goal line, as on Tickbuddy's Today: `◎ At least 3 times per week · 1 of 3 this week · Needed today · 3-week goal streak`. The goal line is always today's, even with `-d`. Piped and `--json` output don't change.
 
 ### login *url*
 
@@ -129,11 +140,11 @@ Forget the stored credentials. If Tickcli created the app password through `logi
 
 ### status
 
-Show who is signed in, at which server, the Tickbuddy version, and where the credentials come from. If the server lacks features Tickcli uses, `status` lists them by their feature flag, such as `numberTracks`, and says what that affects.
+Show who is signed in, at which server, the Tickbuddy version, and where the credentials come from. If the server lacks features Tickcli uses, `status` lists them by their feature flag, such as `goals` or `idempotencyKey`, and says what that affects.
 
 ```
 $ tickcli status
-Signed in as martin at https://cloud.example.com · Tickbuddy 3.2.0 · credentials in keychain
+Signed in as martin at https://cloud.example.com · Tickbuddy 3.3.0 · credentials in keychain
 ```
 
 ### tick *track*, untick *track*
@@ -154,7 +165,7 @@ Set a track's value on a day (default: today). Takes the note options.
 
 Add *n* (default 1) to a counter. A negative *n* takes away, never going below 0: `tickcli add coffee -2`. Takes the note options.
 
-`add` is for counters only. To add to a number track, read the day with `tickcli ticks` and set the new total with `tickcli set`. `add` is never retried (see Retries).
+`add` is for counters only. To add to a number track, read the day with `tickcli ticks` and set the new total with `tickcli set`. `add` is retried only on a server that recognises retries (see Retries).
 
 ### note *track* *text*
 
@@ -166,7 +177,7 @@ Set or replace a day's note, on a track of any type.
 
 ### tracks
 
-List tracks with their ids and types, each number track's unit and decimal places, and each choice track's options. `--archived` and `--private` add those tracks.
+List tracks with their ids and types, each number track's unit and decimal places, each choice track's options, and each track's goal. `--archived` and `--private` add those tracks. With `--json`, a track with a goal adds `goal`.
 
 ### ticks [*track*]
 
@@ -183,6 +194,8 @@ Without a track, `ticks` shows the tracks of the today view for each day. `--pri
 ### week
 
 Show the last 7 days of every track, today first, with the current streak or break. At a terminal, each day's column is 2 characters wide, or wide enough for the longest number when a number or choice track is shown. Longer choice labels are cut. Piped and with `--json`, every value is in full.
+
+At a terminal, `◎` after a track's name marks a goal, in bold when the goal needs a tick today.
 
 ### notes
 
@@ -205,9 +218,22 @@ For a period, "Last 7 days" and "Previous 7" are the period's last two weeks. A 
 
 On number and choice tracks, every count is a count of days with an entry.
 
+With a track that has a goal, `stats` adds the Goal section, as on Analytics: the goal and when it started, the periods met ("Weeks met: 9 of 13"), and the current and longest goal streak, in the goal's unit. For a period that ended before today, the goal streak is the one at its end. Piped, the goal adds the fields `goal`, `goalState`, `periodsMet`, `periodsEvaluated`, `goalCurrent` and `longestGoalStreak`. With `--json`, `goals` holds Tickbuddy's answer as it came.
+
+### goals [*track*]
+
+List every track with a goal and how its goal stands today: the goal, the progress in the open period, the state ("Needed today", "Met this week", …) and the goal streak, as Tickbuddy's Today shows them.
+
+- `--needed`: only the goals that still need a tick today. A goal ticked this morning drops out.
+- `--needed-at-start`: only the goals that needed a tick when the day began, as the "Needed today" filter on the web. A goal ticked this morning stays, reading "Met today".
+
+Either way the exit status is 0, also when no goal is listed. `--private` and `--archived` add those tracks.
+
+With a track, `goals` shows its Goal tab: the current goal, when it started, the open period, how it stands, and the earlier goals with the periods each one met. A track can't be combined with `--needed` or `--needed-at-start`.
+
 ### export
 
-Write the server's JSON export to standard output, unchanged. It is the same file as an export from Tickbuddy's settings, so it works as a backup: `tickcli export > backup.json`. `--private` includes private tracks.
+Write the server's JSON export to standard output, unchanged. It is the same file as an export from Tickbuddy's settings, so it works as a backup: `tickcli export > backup.json`. `--private` includes private tracks. A backup with goals, imported into a server without goals, loses its goals without an error.
 
 ### help [*command*]
 
@@ -247,6 +273,14 @@ Each line is the date, the track, the value, and the note if there is one, oldes
 - the number on a number track, at the track's decimal places and without the unit (`10.4`)
 - the option's label on a choice track (its place with `--numeric`)
 - an empty field on a number or choice day without a value
+
+### Piped `goals`
+
+Each line is one goal, in journal order: the track, the goal, the state (Tickbuddy's name for it, such as `neededToday` or `met`), the progress, what remains, the days left, the open period's first and last day, the goal streak in periods (`streak 3`, `break 1` or `none`), the periods met and the periods evaluated. Amounts on a number track are at its decimal places, without the unit. A field without a value is empty, and so are the goal and the state of a goal Tickcli can't read.
+
+```
+Exercise	At least 3 times per week	met	3	0	4	2026-12-07	2026-12-13	streak 3	9	13
+```
 
 ### JSON from `ticks`
 
@@ -365,6 +399,21 @@ Compare a track year on year:
 ```
 tickcli stats Exercise --year 2025
 tickcli stats Exercise --year 2026
+```
+
+See how your goals stand today:
+
+```
+$ tickcli goals
+Exercise        ◎ At least 3 times per week · 1 of 3 this week · Needed today · 3-week goal streak
+Cups of coffee  ◎ At most 15 per week · 13 of at most 15 this week · 2 under the limit · 4-week goal streak
+Floss           ◎ At least 1 time per day · Met today · 12-day goal streak
+```
+
+Get a reminder at 8 in the evening of the goals that still need a tick today:
+
+```
+0 20 * * * tickcli goals --needed | cut -f1 | xargs -r -d '\n' notify-send "Still to do today"
 ```
 
 Handle failures in a script by exit status:

@@ -4,7 +4,7 @@ description = "The REST API that all client tools use"
 weight = 1
 +++
 
-This page describes the API of Tickbuddy 3.2.0, released 22 November 2026. It is the API that the web app, Tickdroid, Tickcli and TickLLMe use. 
+This page describes the API of Tickbuddy 3.3.0, released 8 December 2026. It is the API that the web app, Tickdroid, Tickcli and TickLLMe use. 
 
 ## Conventions
 
@@ -58,12 +58,12 @@ Use `/ocs/v2.php`. On `/ocs/v1.php`, every answer arrives as HTTP 200, with the 
 | Code | Meaning |
 |---|---|
 | 200 | OK: reads and most writes. |
-| 201 | Created: a track or a public link. |
-| 204 | Done, no body: deleting a track or a note, revoking a public link. |
+| 201 | Created: a track, a public link, a goal or a goal version (since 3.3.0). |
+| 204 | Done, no body: deleting a track, a note, a goal or a goal version, revoking a public link. |
 | 400 | Bad input, or the wrong endpoint for the track's type. |
 | 401 | Credentials missing or revoked. |
 | 403 | A limit reached: 99 tracks, or 99 public links on a track (since 3.1.0). A day outside a public link's allowed days (since 3.1.0). |
-| 404 | Track not found, or not the user's. Public link not found or revoked (since 3.1.0). Option not found (since 3.2.0). |
+| 404 | Track not found, or not the user's. Public link not found or revoked (since 3.1.0). Option not found (since 3.2.0). Goal not found (since 3.3.0). |
 | 409 | A conflict: see Errors. |
 | 422 | An `Idempotency-Key` already used for a different request (since 2.3.0). |
 | 423 | The track is archived (since 2.3.0). See Archived tracks. |
@@ -84,7 +84,7 @@ Use `/ocs/v2.php`. On `/ocs/v1.php`, every answer arrives as HTTP 200, with the 
 *Since 1.0.6.* A core Nextcloud endpoint, so not under the Tickbuddy base URL; send the same headers. Read `data.capabilities.tickbuddy` once after signing in. If it is missing, either Tickbuddy isn't installed or the server is older than 1.0.6: `GET /api/tracks` tells the two apart. Branch on the feature flags or `apiVersion`, never on the version string.
 
 ```json
-{ "version": "3.2.0",
+{ "version": "3.3.0",
   "apiVersion": 1,
   "features": { "import": true, "export": true, "counterTracks": true,
                 "privateTracks": true, "tickBounds": true, "archivedTracks": true,
@@ -92,7 +92,7 @@ Use `/ocs/v2.php`. On `/ocs/v1.php`, every answer arrives as HTTP 200, with the 
                 "booleanSet": true, "stats": true, "statsPeriod": true,
                 "notes": true, "notesAppend": true, "idempotencyKey": true,
                 "trackFilter": true, "notesBounds": true, "publicLinks": true,
-                "numberTracks": true, "choiceTracks": true } }
+                "numberTracks": true, "choiceTracks": true, "goals": true } }
 ```
 
 `apiVersion` has been 1 throughout, because every change so far has only added things.
@@ -116,6 +116,7 @@ Use `/ocs/v2.php`. On `/ocs/v1.php`, every answer arrives as HTTP 200, with the 
 | `publicLinks` | 3.1.0 | `/api/public-links`, `publicLinkCount` on tracks, and the call at `/ping/{token}`. Without it, the routes answer 404. |
 | `numberTracks` | 3.2.0 | Number tracks, their fields, `set` on them, and `includeAllTypes`. An older server refuses the type when creating a track (400) and ignores `includeAllTypes`. |
 | `choiceTracks` | 3.2.0 | Choice tracks, `options` and `orderedScale`, `set` on them, `includeAllTypes`, and renaming an option, whose route older servers answer with 404. |
+| `goals` | 3.3.0 | `/api/goals`, `goal` on tracks, `goals` in stats, `firstDayOfWeek` in preferences, `Idempotency-Key` on the two goal POSTs, and goals in export and import. Without it, the routes answer 404 and the fields are missing. |
 
 ## Errors
 
@@ -137,8 +138,11 @@ Use `/ocs/v2.php`. On `/ocs/v1.php`, every answer arrives as HTTP 200, with the 
 | 404 | `trackNotFound` | 2.3.0 | The track doesn't exist or isn't the user's. |
 | 404 | `publicLinkNotFound` | 3.1.0 | The public link doesn't exist, isn't the user's or is revoked. On a call, also when its owner can't sign in. |
 | 404 | `optionNotFound` | 3.2.0 | The Choice track has no option at this place. |
+| 404 | `goalNotFound` | 3.3.0 | The goal doesn't exist or isn't the user's, or the version isn't the goal's. |
 | 409 | `noteConflict` | 2.3.0 | Other writers kept changing the note while appending. |
 | 409 | `databaseConflict` | 2.3.0 | Another change took a track's place in the list meanwhile: `The tracks changed while saving; try again` on `PUT /api/tracks/{id}`, or `The tracks changed while reordering; try again` on reorder. Nothing changed; read the tracks again and retry. |
+| 409 | `goalExists` | 3.3.0 | The track already has a goal, also one that has ended; a change to it is a new version. |
+| 409 | `goalDatesOverlap` | 3.3.0 | A goal version's dates clash with another version's, or the version to end isn't the current one. Nothing changed. |
 | 409 | `requestInProgress` | 2.3.0 | A request with the same `Idempotency-Key` is still being handled. Try again shortly. |
 | 422 | `idempotencyKeyReused` | 2.3.0 | The `Idempotency-Key` was already used for a different request. Nothing was written. |
 | 423 | `archived` | 2.3.0 | The track is archived. See Archived tracks. |
@@ -158,6 +162,7 @@ Use `/ocs/v2.php`. On `/ocs/v1.php`, every answer arrives as HTTP 200, with the 
 - The 404 and every 400 check come first.
 - Drop the write, show the message, and read the tracks again.
 - Creating a public link (since 3.1.0) and renaming an option (since 3.2.0) answer 423 on an archived track to every client, with or without the header.
+- So does every goal write (since 3.3.0), except deleting a goal or one of its versions, which works as on an active track.
 - Without the header, ticks and notes on an archived track keep their quiet 200 or 204 with the stored state, and the track changes above are quietly ignored (200 with the unchanged track). That will end after a deprecation period.
 
 ## Retrying writes
@@ -171,6 +176,7 @@ Use `/ocs/v2.php`. On `/ocs/v1.php`, every answer arrives as HTTP 200, with the 
 - `POST /api/ticks/set` with `appendNote` and `allowDuplicateNote`. It takes the key on every call.
 - `POST /api/public-links` (since 3.1.0): a retry makes a second link.
 - A Tick only public link's call (since 3.1.0), whatever its method.
+- `POST /api/goals` and `POST /api/goals/{id}/versions` (since 3.3.0, `features.goals`): a retry answers 409 instead of the goal.
 
 They take an optional `Idempotency-Key` header, from the IETF draft [draft-ietf-httpapi-idempotency-key-header](https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header). Needs `features.idempotencyKey`.
 
@@ -196,7 +202,8 @@ Idempotency-Key: "8e03978e-40d5-43e8-bc93-6894a57f9324"
   "sortOrder": 2, "private": false, "archivedAt": null,
   "publicLinkCount": 0,
   "unit": null, "decimalPlaces": null, "allowNegative": null,
-  "options": null, "orderedScale": null }
+  "options": null, "orderedScale": null,
+  "goal": null }
 ```
 
 A Number track and a Choice track:
@@ -226,6 +233,7 @@ A Number track and a Choice track:
 | `allowNegative` | bool or null | 3.2.0 | Number: whether values below 0 can be written. |
 | `options` | list or null | 3.2.0 | Choice: 2 to 99 `{"value", "label"}`, in order. `value` is the option's place, 1 for the first, and is what a day stores. Labels are unique, ignoring case. Options can be renamed, never added, removed or reordered. |
 | `orderedScale` | bool or null | 3.2.0 | Choice: the options run from lowest to highest, as on a mood or pain scale. Only a scale has a highest and lowest value in stats. |
+| `goal` | object or null | 3.3.0 | The track's current goal version (see The goal object), or `null`: no goal, or the goal has ended. Missing on servers without `features.goals`. |
 
 ### GET /api/tracks
 
@@ -288,7 +296,7 @@ A setting for another type is 400, so Yes/No and counter tracks take none. The c
 - A setting for another type is 400. Options aren't changed here: see `PUT /api/tracks/{id}/options/{value}`.
 - Parameters can be combined. `name`, `private` and `sortOrder` apply first, then `archived`, so a restore's end-of-list place wins over a `sortOrder` in the same request.
 - An archived track only takes a restore (`archived=false`). A new `name`, `private`, `sortOrder` or `archived=true` changes nothing: 200 with the unchanged track, or 423 with `Prefer: handling=strict`. Re-archiving keeps the first date. (Since 2.3.0.)
-- Archiving revokes the track's public links, and restoring brings none back (since 3.1.0).
+- Archiving revokes the track's public links, and restoring brings none back (since 3.1.0). Archiving leaves its goal as it is (since 3.3.0).
 
 | Status | Answer |
 |---|---|
@@ -337,7 +345,7 @@ A setting for another type is 400, so Yes/No and counter tracks take none. The c
 
 ### DELETE /api/tracks/{id}
 
-*Since 1.0.0.* Deletes the track, archived or not, with all its ticks, notes, public links and a Choice track's options. This can't be undone.
+*Since 1.0.0.* Deletes the track, archived or not, with all its ticks, notes, public links, goals and a Choice track's options. This can't be undone.
 
 | Status | Answer |
 |---|---|
@@ -544,6 +552,134 @@ The checks run in this order: track (404), date (400 `Date must be a date as YYY
 
 *Since 2.3.0.* Deletes the day's note. Query parameters `trackId` and `date`. Answers 204, also when there was no note, so a retry never fails. 404 for a track that isn't the user's, 400 for a bad date.
 
+## Goals
+
+*Since 3.3.0.* A goal sets a target for a track over a period, such as "At least 3 times per week", "At most 15 per week" or "At least 100 km in total per month". Progress, states and goal streaks are worked out by the server and answered in `GET /api/stats` (see Goals in stats), so every client shows the same. Needs `features.goals`; older servers answer 404 on the routes and leave `goal` and `goals` out.
+
+A goal keeps its id for life. Each change is a version, with its own dates. A track has at most one goal.
+
+### The goal object
+
+```json
+{ "id": 12, "trackId": 7,
+  "versions": [
+    { "id": 30, "goalId": 12, "comparison": "atMost", "value": 72, "value2": null,
+      "aggregate": "average", "period": { "type": "calendar", "unit": "week", "count": 1 },
+      "options": null, "since": "2026-10-05", "until": "2026-12-02" },
+    { "id": 41, "goalId": 12, "comparison": "between", "value": 70, "value2": 72,
+      "aggregate": "average", "period": { "type": "calendar", "unit": "week", "count": 1 },
+      "options": null, "since": "2026-12-02", "until": null } ] }
+```
+
+`versions` is oldest first and never empty. Each version, and a track's `goal`, has these fields:
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | int | The version's id. |
+| `goalId` | int | The goal it belongs to. |
+| `comparison` | string | `atLeast`, `atMost`, `exactly` or `between` (both ends included). |
+| `value` | number | Yes/No and Choice: days. Counter: a value. Number: a decimal, written as a tick's value is. For `between`, the lower end. |
+| `value2` | number or null | `between`'s upper end; `null` otherwise. |
+| `aggregate` | string or null | Number only: `sum` ("in total") or `average` ("on average", over the days with an entry). A goal per day is always `average`. `null` on other types. |
+| `period` | object | `{"type", "unit", "count"}`, see below. |
+| `options` | list of ints or null | Choice only: the chosen options' places, ascending. A day counts when it holds one of them. `null` on other types. |
+| `since` | date | The version's first day. Days before it inside its first period count. |
+| `until` | date or null | The first day it no longer applies, not counted. `null` while current. |
+
+The period:
+
+- `unit` is `day`, `week` or `month`, and `count` 1 to 99 for every unit, days included.
+- `type` goes with the unit: `calendar` for weeks, months and 1 day, `fixed` for days. 2 days or more are always `fixed`. A 1-day goal may be either, and both mean the same.
+- `count` applies to every unit.
+- N days count in blocks of N from the version's `since` itself, never from the week: a 3-day goal from Monday 7 December runs 7 to 9 December, 10 to 12 December, and so on.
+- Weeks and months follow the calendar, in blocks of N from the week or month holding `since`. Weeks start on the user's Nextcloud first day of the week (`firstDayOfWeek` in preferences), read on every call, so changing it moves past weekly results too.
+- Each day belongs to at most one version. A whole period without a version is a gap.
+
+### Forward compatibility
+As of the current release, goals use these pairs of `period.type` and `period.unit`: `calendar` with `week`, `month` or a 1-day `day`, and `fixed` with `day`. Later releases may add period types, units, comparisons, aggregates or states, or several goals per track, possibly without a new flag. A client that doesn't know a goal's period, comparison or aggregate can show only its stored values, and a write from it could change a goal it doesn't understand.
+
+- Two periods are the same when `type`, `unit` and `count` match, a 1-day `fixed` goal counting as `calendar`.
+- On a period type other than `calendar` and `fixed`, `unit` and `count` may be missing and other period fields may appear.
+- A version's `since` may lie after today. The current version is the one with `until` `null` and `since` not after today, which isn't necessarily the last one.
+
+### GET /api/goals
+
+*Since 3.3.0.* The user's goals, each with every version.
+
+| Parameter | Type | Notes |
+|---|---|---|
+| `trackId` | int | One track's goals, an archived track's too. Missing or 0: every track's. |
+
+| Status | Answer |
+|---|---|
+| 200 | A list of goal objects. |
+| 404 | `trackNotFound`, `Track not found` |
+
+### POST /api/goals
+
+*Since 3.3.0.* Creates a track's goal with its first version. Takes an `Idempotency-Key`: a repeat answers 201 with the goal the first request made.
+
+| Parameter | Type | Notes |
+|---|---|---|
+| `trackId` | int, required | |
+| `comparison` | string, required | `atLeast`, `atMost`, `exactly` or `between`. |
+| `value` | number, required | Yes/No and Choice: a whole number of days, from 0 to the days the period can hold (N days, 7 × N for weeks, 31 × N for months). Counter: a whole number from 0 to 2147483647. Number: a number with a point, at the track's decimal places, below 0 only with `allowNegative`. `atLeast` starts at 1 on every type but Number. For `between`, the lower end. |
+| `value2` | number | `between` only, and required there: the upper end, above `value`. |
+| `aggregate` | string | Number only: `sum` or `average`. On a 1-day period `average` or left out; from 2 days, required. |
+| `period` | object, required | `type`, `unit` and `count`. Form-encoded as `period[type]=calendar&period[unit]=week&period[count]=1`, or a JSON object. A day's `count` may be left out, meaning 1. `type` may be left out: it is then `fixed` for 2 days or more and `calendar` otherwise. |
+| `options` | list of ints | Choice only, and required there: the chosen options' places, at least one, each once. Form-encoded as `options[]=2&options[]=3`. |
+| `since` | date | The first day, not after today in the user's Nextcloud time zone. Missing: today. |
+
+The checks run in this order, before anything is written: the track (404), the fields (400), the date (400), an existing goal (409), an archived track (423).
+
+| Status | Answer |
+|---|---|
+| 201 | The new goal object. |
+| 400 | `invalidValue`, naming the field: `Unknown value "x" for comparison` · `Yes/No and Choice goals take a whole number of days, 0 to 14 per 2 weeks` · `Counter goals take a whole number, 0 or more` · `Counter goals can be at most 2147483647` · `Number tracks take a number, such as 10.4` · `This track doesn't allow negative values` · `Between needs two values` · `value2 is only for between` · `At least starts at 1` · `The first value must be below the second` |
+| 400 | `Unknown value "x" for period type` (also a type that doesn't fit its unit: `calendar` on 2 days or more, `fixed` on a week or month) · `Unknown value "x" for period unit` · `Periods can be 1 to 99 days, weeks or months` · `aggregate is only for number tracks` · `Unknown value "x" for aggregate` · `A goal per day is always an average` · `Number goals need sum or average` · `options is only for choice tracks` · `Choice goals need at least one option` · `Choice tracks take the number of an option, from 1 to 4` · `An option can only be chosen once` · `Since must be a date as YYYY-MM-DD` · `Since can't be after today` |
+| 404 | `trackNotFound`, `Track not found` |
+| 409 | `goalExists`, `This track already has a goal`, also when it has ended, as a goal changes through a new version · `requestInProgress` |
+| 422 | `idempotencyKeyReused` |
+| 423 | The track is archived, for every client, with or without `Prefer: handling=strict`. |
+
+### POST /api/goals/{id}/versions
+
+*Since 3.3.0.* Changes the goal from `since` on, with a new version. Takes the same fields as creating a goal, except `trackId`. A current version still running ends on `since`. Takes an `Idempotency-Key`.
+
+- `since` must be after the current version's `since`. With no current version (the goal has ended), it must be on or after the last version's `until`.
+
+| Status | Answer |
+|---|---|
+| 201 | The whole goal object. |
+| 400 | The field and date messages of `POST /api/goals`. |
+| 404 | `goalNotFound`, `Goal not found` |
+| 409 | `goalDatesOverlap`: `A new goal must start after 2026-11-30` · `A new goal can't start before 2026-12-02` · `requestInProgress` |
+| 422 | `idempotencyKeyReused` |
+| 423 | The track is archived, for every client. |
+
+### PUT /api/goals/{id}/versions/{versionId}
+
+*Since 3.3.0.* Either fixes a version in place or ends the current one:
+
+- **Fix:** every field of `POST /api/goals` but `trackId` and `since` replaces the version's own. Its dates stay, and its periods are evaluated again. A `period` without `type` keeps the version's type while it still fits the new unit and count.
+- **End:** `until` alone, the first day the goal no longer applies, after the version's `since` and not after today. The track's `goal` is then `null`.
+
+| Status | Answer |
+|---|---|
+| 200 | The whole goal object. |
+| 400 | `Send goal fields or until, not both` · the field messages of `POST /api/goals` · `Until must be a date as YYYY-MM-DD` · `Until can't be after today` |
+| 404 | `goalNotFound`, `Goal not found`: the goal isn't the user's, or the version isn't the goal's. |
+| 409 | `goalDatesOverlap`: `Only the current goal can be ended` · `A goal must end after it starts` |
+| 423 | The track is archived, for every client. |
+
+### DELETE /api/goals/{id}/versions/{versionId}
+
+*Since 3.3.0.* Deletes one version. Its days become a gap, and the versions either side keep their dates. Deleting the only version deletes the goal. Answers 204, also when the version was already gone, so a retry never fails; 404 `goalNotFound` for a goal that isn't the user's. Works on an archived track.
+
+### DELETE /api/goals/{id}
+
+*Since 3.3.0.* Deletes the goal with every version, and so its results. Ticks and notes aren't touched. Answers 204, also when the goal was already gone or isn't the user's. Works on an archived track.
+
 ## Stats
 
 ### GET /api/stats
@@ -584,8 +720,56 @@ Each track counts from a start day `S` to an end day `E`. `E` is the earliest of
 | `firstTick`, `lastTick` | Within `S` to `E`. |
 | `maxValue`, `minValue` | The highest and lowest value, over every day, an unticked day counting 0. |
 | `runs` | With `includeRuns`: every streak and break. |
+| `goals` | Since 3.3.0, with `features.goals`: how each of the track's goals stands, `[]` without one. See Goals in stats. |
 
 **Number and Choice tracks** (since 3.2.0): each day with an entry counts 1 in `total`, `weeklyMean`, the 7-day sums and the streaks, whatever its value, a Number's 0 or negative value included. `maxValue` and `minValue` are the highest and lowest stored value among the days with an entry (a Number's as a decimal, a Choice's as a place), `null` when there is none, and always `null` on a Choice track that isn't an ordered scale.
+
+### Goals in stats
+
+*Since 3.3.0.* Each entry's `goals` holds one entry per goal of the track. Goals ignore `from`: `to`, `today` and the archive day set their end day `E`, as for the rest of the entry. `goalId` and `versionId` identify each entry's goal and version; the list's order carries no meaning.
+
+```json
+{ "goalId": 12, "versionId": 41,
+  "period": { "from": "2026-11-30", "to": "2026-12-06" },
+  "progress": 1, "state": "neededToday", "remaining": 2, "daysLeft": 2,
+  "neededAtDayStart": true,
+  "current": { "isStreak": true, "length": 3, "from": "2026-11-09", "to": "2026-11-29" },
+  "longestStreak": { "isStreak": true, "length": 6, "from": "2026-09-14", "to": "2026-10-25" },
+  "periodsMet": 9, "periodsEvaluated": 11,
+  "versions": [ { "id": 30, "periodsMet": 3, "periodsEvaluated": 4 },
+                { "id": 41, "periodsMet": 6, "periodsEvaluated": 7 } ] }
+```
+
+| Field | Meaning |
+|---|---|
+| `versionId` | The version of the open period, the one holding `E`. With none (the goal has ended), `versionId`, `period`, `progress`, `state`, `remaining`, `daysLeft` and `current` are `null`. |
+| `period` | The open period's first and last day. |
+| `progress` | The measure so far: days counted, a Counter's sum, or a Number's sum or average (a decimal, an average rounded to the track's decimal places). `null` with `noEntries`. |
+| `state` | See below. |
+| `remaining` | With `onTrack`, `neededToday` and `cantBeMet`: how much more is needed to reach the lower end, or how much is left below the upper end. `null` otherwise. |
+| `daysLeft` | The period's days from `E` on, `E` included unless it already counts. |
+| `neededAtDayStart` | Whether the goal needed a tick today as the day began: the `neededToday` rule without today's own entry, so ticking today doesn't change it. Never on an average or `atMost`; `false` with no current version, when `E` isn't today, and on an archived track. |
+| `current` | The current goal streak (`isStreak: true`) or goal break, `length` in periods, `null` before the first result. |
+| `longestStreak` | The longest goal streak, in periods. |
+| `periodsMet`, `periodsEvaluated` | Finished periods met, and finished periods with a result. |
+| `versions` | Each version's own `periodsMet` and `periodsEvaluated`, in the goal's order. |
+
+`state` is one of:
+
+- `onTrack`: not settled yet, with `remaining` to go.
+- `neededToday`: on a count, what is still needed equals the days left, today included and not yet counted; on a sum, the period's last day and not met yet.
+- `met`: an `atLeast` goal reached. Other comparisons are settled only when the period ends.
+- `cantBeMet`: on a count, more is needed than days are left. A sum never is.
+- `atLimit`, `overLimit`: at or above the upper end (`atMost`, `exactly`, `between`).
+- `noEntries`, `inProgress`: a Number average without, or with, entries so far.
+
+Later releases may add states. With a state a client doesn't know, `remaining`, `daysLeft` and `period` may be `null`.
+
+- **Goal streaks count periods.** `length` times `period.count` is the streak in days, weeks or months: 4 blocks of 3 days is a 12-day goal streak.
+- A finished period is met or missed; a Number average without entries has no result and is skipped. The open period never ends a goal streak, and joins it once `met`.
+- A goal streak carries on across versions with the same period (type, unit and count, a 1-day goal alike whichever its type). It starts afresh when the period changes, or when a whole day, week or month (the period's unit, whatever its count) had no goal.
+- `longestStreak`, `periodsMet` and `periodsEvaluated` cover every version with the current version's period.
+- **`progress` and `remaining` can exceed 32 bits** (99 months of 2147483647 a day).
 
 ## Public links
 
@@ -699,7 +883,9 @@ View only:  { "ticks": [ { "id": 42, "trackId": 3, "date": "2026-11-17", "value"
 ```json
 { "journalLayoutDesktop": "daysDown", "journalLayoutMobile": "daysDown",
   "showPrivateDesktop": false, "showPrivateMobile": false,
-  "editableDaysDesktop": "allDays", "editableDaysMobile": "activeDay" }
+  "editableDaysDesktop": "allDays", "editableDaysMobile": "activeDay",
+  "goalFilterDesktop": "all", "goalFilterMobile": "all",
+  "firstDayOfWeek": 1 }
 ```
 
 | Field | Values | Starts as |
@@ -707,12 +893,15 @@ View only:  { "ticks": [ { "id": 42, "trackId": 3, "date": "2026-11-17", "value"
 | `journalLayoutDesktop`, `journalLayoutMobile` | `daysDown`, `tracksDown` | `daysDown` |
 | `showPrivateDesktop`, `showPrivateMobile` | bool | `false` |
 | `editableDaysDesktop`, `editableDaysMobile` | `activeDay`, `activeAndPrevious`, `oneWeek`, `allDays` | `allDays` on desktop, `activeDay` on mobile |
+| `goalFilterDesktop`, `goalFilterMobile` | `all`, `withGoal`, `neededToday` (since 3.3.0) | `all` |
+
+**`firstDayOfWeek`** (since 3.3.0, `features.goals`), 0 (Sunday) to 6 (Saturday), is not a toolbar choice: it is the user's first day of the week as Nextcloud has it (their personal settings, else their locale's), the day goals' weeks start on. Every client may read it. It can only be changed in Nextcloud.
 
 **Changed in 3.0.0:** these six fields replace `defaultView`. A stored value that is no longer allowed reads as the starting value.
 
 ### PUT /api/preferences
 
-*Since 1.0.0.* Any of the six fields above; only the ones sent change. Every value is checked before anything is saved. Answers every preference. Since 3.0.0, `defaultView` is no longer read: a client that sends it changes nothing and gets 200.
+*Since 1.0.0.* Any of the toolbar fields above (eight since 3.3.0); only the ones sent change. `firstDayOfWeek` is ignored if sent. Every value is checked before anything is saved. Answers every preference. Since 3.0.0, `defaultView` is no longer read: a client that sends it changes nothing and gets 200.
 
 | Status | Answer |
 |---|---|
@@ -735,7 +924,11 @@ View only:  { "ticks": [ { "id": 42, "trackId": 3, "date": "2026-11-17", "value"
   "tracks": [ { "name": "Exercise", "type": "boolean", "sortOrder": 1, "private": false,
                 "archivedAt": "2026-03-02" } ],
   "ticks":  [ { "track": "Exercise", "trackIndex": 0, "date": "2026-03-01", "value": 1 } ],
-  "notes":  [ { "track": "Exercise", "date": "2026-03-01", "text": "…" } ] }
+  "notes":  [ { "track": "Exercise", "date": "2026-03-01", "text": "…" } ],
+  "goals":  [ { "track": "Exercise", "versions": [
+              { "comparison": "atLeast", "value": 3,
+                "period": { "type": "calendar", "unit": "week", "count": 1 },
+                "since": "2026-02-02", "until": "2026-03-02" } ] } ] }
 ```
 
 - `exportedAt` is in the server's time zone.
@@ -743,24 +936,27 @@ View only:  { "ticks": [ { "id": 42, "trackId": 3, "date": "2026-11-17", "value"
 - `trackIndex` (since 2.2.0), the track's position in `tracks`, is written on a tick or note only when that track's name repeats in the file.
 - `notes` (since 2.3.0) comes after `ticks`, only when there are notes: `{"track", "trackIndex", "date", "text"}`.
 - Number tracks (since 3.2.0) carry `unit`, `decimalPlaces` and `allowNegative`, and Choice tracks carry `options` (the labels, in place order) and `orderedScale`, each only on tracks of that type. A Number tick's `value` is its decimal, a Choice tick's the option's place. The format is still version 1, so a server older than 3.2.0 refuses such a file on its unknown type.
+- `goals` (since 3.3.0) comes after `notes`, only when there are goals: one entry per goal of an exported track, `{"track", "trackIndex", "versions"}`, its versions oldest first with only the fields that are set, values as the API answers them, and `period` always with `type`.
 - A file without the newer parts is byte for byte the same as an older server's.
 
 ### POST /api/import/json
 
 *Since 1.0.0.* Imports a Tickbuddy backup. A multipart upload with `file` (at most 20 MB) and `mode`:
 
-- `replace` deletes every track, tick and public link first.
+- `replace` deletes every track, tick, public link and goal first.
 - `merge` adds the file's tracks as new tracks, renaming clashes to `Name (imported)`.
+- Both add the file's goals to the new tracks (since 3.3.0).
 
 An import runs in one transaction, so nothing is written when it fails. Every check runs before anything is written: a tick or note with a bad date, a track name that isn't in the file, a bad value, the same track and day twice, or a malformed entry fails the whole import with a message. A backup that Tickbuddy exported always passes. At most 10 imports per user in 10 minutes (since 3.1.0).
 
 - A Yes/No value must be 1, and a counter's a whole number from 0 to 2147483647.
 - A track's `private` is read as the API's booleans are: missing or `null` is false (since 3.1.0).
 - A Number value (since 3.2.0) must be a JSON number with up to 3 decimal places within the limits, and is taken as stored, not rounded. A Choice value must be one of the track's places. The track settings are checked as when creating a track.
+- Each goal (since 3.3.0) is checked as `POST /api/goals` checks one (a Number's values at up to 3 decimal places, negatives allowed, as its ticks). A version without `period.type` takes the default, and a type that is unknown or doesn't fit its unit fails the file. Versions must be oldest first, each ended on or before the next one's `since`, none starting after today, and a track can have one goal, or the import fails (`Goals of "Weight" overlap on 2026-11-30`). A server without `features.goals` ignores the key and imports the rest.
 
 | Status | Answer |
 |---|---|
-| 200 | `{"tracks": 4, "ticks": 812, "notes": 30}`. `notes` since 2.3.0. |
+| 200 | `{"tracks": 4, "ticks": 812, "notes": 30}`. `notes` since 2.3.0. `goals` since 3.3.0, only when the file has a `goals` key. |
 | 400 | `No file uploaded or upload error` · `File too large (max 20 MB).` · `Invalid mode. Use "replace" or "merge".` · `Invalid JSON file` · `Unsupported backup version` · `Invalid backup: missing tracks` · more than 99 tracks · a message naming the entry that failed, such as `Track "Mood" has the option "Happy" twice` · `The import failed, so nothing was imported` (since 3.1.0) |
 | 429 | More than 10 imports in 10 minutes (since 3.1.0). Nextcloud's own answer, with an empty body that isn't OCS JSON, so read the status, not the body. Wait, then try again. |
 
@@ -780,6 +976,15 @@ Extra 400 messages: `Not a valid Tickmate backup: missing tracks or ticks table`
 ## Changes by release
 
 Releases not listed changed only the web app or Nextcloud support.
+
+### 3.3.0 (8 December 2026)
+
+- Goals: `GET` and `POST /api/goals`, `POST /api/goals/{id}/versions`, `PUT` and `DELETE /api/goals/{id}/versions/{versionId}`, and `DELETE /api/goals/{id}`. A goal is measured over calendar weeks, months or days, or blocks of days, and keeps its id while its versions change. Flag `goals`; new reasons `goalNotFound`, `goalExists` and `goalDatesOverlap`.
+- Tracks gain `goal`, the current goal version. Deleting a track deletes its goals; archiving leaves them.
+- Stats entries gain `goals`: the open period's progress and state, `neededAtDayStart`, goal streaks counted in periods, and periods met.
+- Preferences gain `firstDayOfWeek`, read-only, and the web's `goalFilterDesktop` and `goalFilterMobile`.
+- Both goal POSTs honour `Idempotency-Key`. Every goal write but the two deletes answers 423 on an archived track, for every client.
+- Export and import carry goals in a `goals` list. The format stays version 1, and an older server ignores the key.
 
 ### 3.2.0 (22 November 2026)
 
