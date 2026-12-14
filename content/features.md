@@ -41,6 +41,7 @@ Key features that are available now:
 * connect to Tickbuddy with an app password
 * Today and Journal screens to view and edit your daily log
 * track management including add, rename, reorder, toggle private, archive/restore, delete
+* goals management, and goal progress rings on the Today screen 
 * interactive home screen widgets
 * app settings including light and dark mode, journal grid density, etc.
 
@@ -59,7 +60,7 @@ Key features that are available now:
 ## Roadmap
 These are some of the planned features:
 
-* goals feature in Tickdroid (coming soon!)
+* further enhancements to goals
 * configurable reminders in Tickdroid
 * stats and analytics in Tickdroid
 * improved analytics in Tickbuddy

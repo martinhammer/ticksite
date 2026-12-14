@@ -24,7 +24,7 @@ In November, Tickbuddy added public links (also known as ping URLs), which allow
 
 A coordinated release of Tickbuddy, Tickdroid, Tickcli and TickLLMe saw the introduction of new track types for the first time. The new types are Number (a numeric entry, with optional decimal places, unit, and negative value) and Choice (a selection from a user-defined list of values).
 
-Another major feature which landed in early December is the management and tracking of goals. So far, Tickbuddy, Tickcli and TickLLMe support goals, with work underway on Tickdroid.
+Another major feature which landed in early December is the management and tracking of goals. The first iteration of goals is now supported across all the apps, and further enhancements are planned.
 
 ### Going forward
 Habit tracking remains the main use case, but Tickbuddy has started to evolve towards a more flexible "daily everything-tracker" concept that goes beyond that original scope. In particular, Tickcli, TickLLMe and public links are the building blocks for integration with automations and AI agents.
