@@ -61,21 +61,21 @@ Key features that are available now:
 These are some of the planned features:
 
 * further enhancements to goals
-* configurable reminders in Tickdroid
 * stats and analytics in Tickdroid
 * improved analytics in Tickbuddy
+* configurable reminders in Tickdroid
 * defining groups of tracks / tagging of tracks
 * remote MCP server
 * TickRED: Tickbuddy node for Node-RED
 * migration options from other tools
 * support for translations and improved accessibility
 
-Some early stage ideas, which are not yet committed as part of the roadmap:
+Some early stage ideas and feature requests, which are not yet committed as part of the roadmap:
 
-* track frequencies other than daily
 * shared tracks with other users on the same Nextcloud instance
+* track frequencies other than daily
 * immutable / read-only tracks, i.e. value cannot be changed once set or beyond the end of the day
-* further track types such as duration and time of day
+* further track types such as time duration
 * calculated / derived tracks, i.e. value is calculated from other tracks
 * composite tracks, i.e. tracks that have more than one value
 * Garmin smartwatch app
