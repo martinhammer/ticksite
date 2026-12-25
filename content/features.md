@@ -9,7 +9,7 @@ Each track has a **type**, and as of today there are four types: Yes/No, Counter
 
 Optionally, it is possible to attach a short **note** to each tick (e.g. _Run cut short: injury flared up_, _Backup completed successfully at 23:51_).
 
-It is possible to define a  **goal** for each track, which is an ongoing target or expectation. It has a period (one or multiples of day, week or month), a value, and a comparison such as "at least" or "exactly". For example, _Exercise: at least 12 times per moth_, _Coffee: at most 14 cups per week_.
+It is possible to define a  **goal** for each track, which is an ongoing target or expectation. It has a period (one or multiples of day, week or month), a value, and a comparison such as "at least" or "exactly". For example, _Exercise: at least 12 times per month_, _Coffee: at most 14 cups per week_.
 
 Tracks can optionally be marked as **private**, which means that clients do not show them by default unless requested. The home screen and dashboard widgets never display private tracks. This feature supports logging of sensitive data.
 
