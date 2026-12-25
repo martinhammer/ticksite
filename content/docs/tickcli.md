@@ -4,7 +4,7 @@ description = "Command-line client for Tickbuddy"
 weight = 2
 +++
 
-This page describes Tickcli 0.3.0, released 10 December 2026.
+This page describes Tickcli 0.4.0, released 18 December 2026.
 
 ## NAME
 
@@ -89,6 +89,8 @@ Each track can have a note for each day, of up to 500 characters. `tick`, `untic
 
 A track can have a goal: a target it should meet in each period, such as "At least 3 times per week" or "At most 30 per week". Each period is met or missed, and a goal streak counts the periods met in a row, in the goal's unit ("3-week goal streak"). "Streak" alone means days.
 
+A goal's next period can also start when the goal is met, such as "At least 1 time within 10 days". The period then ends on the day the goal is met, and the next starts the day after. A goal not met in time is overdue until it is met, and its period counts as missed. Its goal streak counts periods ("3-period goal streak"). These goals need a server with the feature flag `goalsUntilMet`.
+
 The today view, `tracks`, `week` and `stats` show goals, and `goals` lists them. Goals are set and changed in Tickbuddy on the web or in Tickdroid. They need a server with goals (feature flag `goals`).
 
 ### Retries
@@ -144,7 +146,7 @@ Show who is signed in, at which server, the Tickbuddy version, and where the cre
 
 ```
 $ tickcli status
-Signed in as martin at https://cloud.example.com · Tickbuddy 3.3.0 · credentials in keychain
+Signed in as martin at https://cloud.example.com · Tickbuddy 3.4.0 · credentials in keychain
 ```
 
 ### tick *track*, untick *track*
@@ -195,7 +197,7 @@ Without a track, `ticks` shows the tracks of the today view for each day. `--pri
 
 Show the last 7 days of every track, today first, with the current streak or break. At a terminal, each day's column is 2 characters wide, or wide enough for the longest number when a number or choice track is shown. Longer choice labels are cut. Piped and with `--json`, every value is in full.
 
-At a terminal, `◎` after a track's name marks a goal, in bold when the goal needs a tick today.
+At a terminal, `◎` after a track's name marks a goal, in bold when the goal needs a tick today or is overdue.
 
 ### notes
 
@@ -222,9 +224,9 @@ With a track that has a goal, `stats` adds the Goal section, as on Analytics: th
 
 ### goals [*track*]
 
-List every track with a goal and how its goal stands today: the goal, the progress in the open period, the state ("Needed today", "Met this week", …) and the goal streak, as Tickbuddy's Today shows them.
+List every track with a goal and how its goal stands today: the goal, the progress in the open period, the state ("Needed today", "Met this week", "3 days overdue", …) and the goal streak, as Tickbuddy's Today shows them.
 
-- `--needed`: only the goals that still need a tick today. A goal ticked this morning drops out.
+- `--needed`: only the goals that still need a tick today, overdue ones included. A goal ticked this morning drops out.
 - `--needed-at-start`: only the goals that needed a tick when the day began, as the "Needed today" filter on the web. A goal ticked this morning stays, reading "Met today".
 
 Either way the exit status is 0, also when no goal is listed. `--private` and `--archived` add those tracks.
@@ -276,7 +278,7 @@ Each line is the date, the track, the value, and the note if there is one, oldes
 
 ### Piped `goals`
 
-Each line is one goal, in journal order: the track, the goal, the state (Tickbuddy's name for it, such as `neededToday` or `met`), the progress, what remains, the days left, the open period's first and last day, the goal streak in periods (`streak 3`, `break 1` or `none`), the periods met and the periods evaluated. Amounts on a number track are at its decimal places, without the unit. A field without a value is empty, and so are the goal and the state of a goal Tickcli can't read.
+Each line is one goal, in journal order: the track, the goal, the state (Tickbuddy's name for it, such as `neededToday` or `met`), the progress, what remains, the days left, the open period's first and last day, the goal streak in periods (`streak 3`, `break 1` or `none`), the periods met and the periods evaluated. Amounts on a number track are at its decimal places, without the unit. On a goal whose next period starts when it's met, the last day is the expected one. A field without a value is empty, and so are the goal and the state of a goal Tickcli can't read.
 
 ```
 Exercise	At least 3 times per week	met	3	0	4	2026-12-07	2026-12-13	streak 3	9	13

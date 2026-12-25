@@ -4,7 +4,7 @@ description = "The REST API that all client tools use"
 weight = 1
 +++
 
-This page describes the API of Tickbuddy 3.3.0, released 8 December 2026. It is the API that the web app, Tickdroid, Tickcli and TickLLMe use. 
+This page describes the API of Tickbuddy 3.4.0, released 18 December 2026. It is the API that the web app, Tickdroid, Tickcli and TickLLMe use. 
 
 ## Conventions
 
@@ -84,7 +84,7 @@ Use `/ocs/v2.php`. On `/ocs/v1.php`, every answer arrives as HTTP 200, with the 
 *Since 1.0.6.* A core Nextcloud endpoint, so not under the Tickbuddy base URL; send the same headers. Read `data.capabilities.tickbuddy` once after signing in. If it is missing, either Tickbuddy isn't installed or the server is older than 1.0.6: `GET /api/tracks` tells the two apart. Branch on the feature flags or `apiVersion`, never on the version string.
 
 ```json
-{ "version": "3.3.0",
+{ "version": "3.4.0",
   "apiVersion": 1,
   "features": { "import": true, "export": true, "counterTracks": true,
                 "privateTracks": true, "tickBounds": true, "archivedTracks": true,
@@ -92,7 +92,8 @@ Use `/ocs/v2.php`. On `/ocs/v1.php`, every answer arrives as HTTP 200, with the 
                 "booleanSet": true, "stats": true, "statsPeriod": true,
                 "notes": true, "notesAppend": true, "idempotencyKey": true,
                 "trackFilter": true, "notesBounds": true, "publicLinks": true,
-                "numberTracks": true, "choiceTracks": true, "goals": true } }
+                "numberTracks": true, "choiceTracks": true, "goals": true,
+                "goalsUntilMet": true } }
 ```
 
 `apiVersion` has been 1 throughout, because every change so far has only added things.
@@ -117,6 +118,7 @@ Use `/ocs/v2.php`. On `/ocs/v1.php`, every answer arrives as HTTP 200, with the 
 | `numberTracks` | 3.2.0 | Number tracks, their fields, `set` on them, and `includeAllTypes`. An older server refuses the type when creating a track (400) and ignores `includeAllTypes`. |
 | `choiceTracks` | 3.2.0 | Choice tracks, `options` and `orderedScale`, `set` on them, `includeAllTypes`, and renaming an option, whose route older servers answer with 404. |
 | `goals` | 3.3.0 | `/api/goals`, `goal` on tracks, `goals` in stats, `firstDayOfWeek` in preferences, `Idempotency-Key` on the two goal POSTs, and goals in export and import. Without it, the routes answer 404 and the fields are missing. |
+| `goalsUntilMet` | 3.4.0 | Goals whose next period starts when the goal is met: `period.type` `untilMet`, and the states `overdue` and `reachedLate`. Also `sum` on a 1-day period. An older server refuses both (400). |
 
 ## Errors
 
@@ -580,26 +582,27 @@ A goal keeps its id for life. Each change is a version, with its own dates. A tr
 | `comparison` | string | `atLeast`, `atMost`, `exactly` or `between` (both ends included). |
 | `value` | number | Yes/No and Choice: days. Counter: a value. Number: a decimal, written as a tick's value is. For `between`, the lower end. |
 | `value2` | number or null | `between`'s upper end; `null` otherwise. |
-| `aggregate` | string or null | Number only: `sum` ("in total") or `average` ("on average", over the days with an entry). A goal per day is always `average`. `null` on other types. |
+| `aggregate` | string or null | Number only: `sum` ("in total") or `average` ("on average", over the days with an entry). Before 3.4.0, a goal per day was always `average`; with `sum`, a day without an entry counts as 0. An `untilMet` goal is always `sum`. `null` on other types. |
 | `period` | object | `{"type", "unit", "count"}`, see below. |
 | `options` | list of ints or null | Choice only: the chosen options' places, ascending. A day counts when it holds one of them. `null` on other types. |
-| `since` | date | The version's first day. Days before it inside its first period count. |
+| `since` | date | The version's first day. Days before it inside its first period count, except with `untilMet`, whose first period starts on it. |
 | `until` | date or null | The first day it no longer applies, not counted. `null` while current. |
 
 The period:
 
 - `unit` is `day`, `week` or `month`, and `count` 1 to 99 for every unit, days included.
-- `type` goes with the unit: `calendar` for weeks, months and 1 day, `fixed` for days. 2 days or more are always `fixed`. A 1-day goal may be either, and both mean the same.
+- `type` goes with the unit: `calendar` for weeks, months and 1 day, `fixed` for days. A 1-day goal may be either, and both mean the same. `untilMet` (since 3.4.0, `features.goalsUntilMet`) goes with every unit.
 - `count` applies to every unit.
 - N days count in blocks of N from the version's `since` itself, never from the week: a 3-day goal from Monday 7 December runs 7 to 9 December, 10 to 12 December, and so on.
 - Weeks and months follow the calendar, in blocks of N from the week or month holding `since`. Weeks start on the user's Nextcloud first day of the week (`firstDayOfWeek` in preferences), read on every call, so changing it moves past weekly results too.
+- An `untilMet` period ends on the day the goal is met, and the next starts the day after. `unit` and `count` only say when it is expected to be met: within N days, 7 × N days or N months of the period's first day. One month from 28 January runs to 27 February, but a period that starts on the last day of a month, or on a day the end month doesn't have, runs to the last day of the end month: 31 January to 28 February, 28 February to 31 March. After that the period stays open, overdue, and is missed even once the goal is reached. Only for `atLeast` and `exactly`. A change to an earlier day can move every later period.
 - Each day belongs to at most one version. A whole period without a version is a gap.
 
 ### Forward compatibility
-As of the current release, goals use these pairs of `period.type` and `period.unit`: `calendar` with `week`, `month` or a 1-day `day`, and `fixed` with `day`. Later releases may add period types, units, comparisons, aggregates or states, or several goals per track, possibly without a new flag. A client that doesn't know a goal's period, comparison or aggregate can show only its stored values, and a write from it could change a goal it doesn't understand.
+As of the current release, goals use these pairs of `period.type` and `period.unit`: `calendar` with `week`, `month` or a 1-day `day`, `fixed` with `day`, and `untilMet` with every unit (since 3.4.0). Later releases may add period types, units, comparisons, aggregates or states, or several goals per track, possibly without a new flag. A client that doesn't know a goal's period, comparison or aggregate can show only its stored values, and a write from it could change a goal it doesn't understand.
 
-- Two periods are the same when `type`, `unit` and `count` match, a 1-day `fixed` goal counting as `calendar`.
-- On a period type other than `calendar` and `fixed`, `unit` and `count` may be missing and other period fields may appear.
+- Two periods are the same when `type`, `unit` and `count` match, a 1-day `fixed` goal counting as `calendar`. A 1-day `untilMet` goal doesn't.
+- On a period type other than `calendar`, `fixed` and `untilMet`, `unit` and `count` may be missing and other period fields may appear.
 - A version's `since` may lie after today. The current version is the one with `until` `null` and `since` not after today, which isn't necessarily the last one.
 
 ### GET /api/goals
@@ -623,10 +626,10 @@ As of the current release, goals use these pairs of `period.type` and `period.un
 |---|---|---|
 | `trackId` | int, required | |
 | `comparison` | string, required | `atLeast`, `atMost`, `exactly` or `between`. |
-| `value` | number, required | Yes/No and Choice: a whole number of days, from 0 to the days the period can hold (N days, 7 × N for weeks, 31 × N for months). Counter: a whole number from 0 to 2147483647. Number: a number with a point, at the track's decimal places, below 0 only with `allowNegative`. `atLeast` starts at 1 on every type but Number. For `between`, the lower end. |
+| `value` | number, required | Yes/No and Choice: a whole number of days, from 0 to the days the period can hold (N days, 7 × N for weeks, 31 × N for months). Counter: a whole number from 0 to 2147483647. Number: a number with a point, at the track's decimal places, below 0 only with `allowNegative`. `atLeast` starts at 1 on every type but Number, and an `untilMet` goal's value must be above 0. For `between`, the lower end. |
 | `value2` | number | `between` only, and required there: the upper end, above `value`. |
-| `aggregate` | string | Number only: `sum` or `average`. On a 1-day period `average` or left out; from 2 days, required. |
-| `period` | object, required | `type`, `unit` and `count`. Form-encoded as `period[type]=calendar&period[unit]=week&period[count]=1`, or a JSON object. A day's `count` may be left out, meaning 1. `type` may be left out: it is then `fixed` for 2 days or more and `calendar` otherwise. |
+| `aggregate` | string | Number only: `sum` or `average`. On a 1-day period, `average` if left out (`sum` since 3.4.0). With `untilMet`, `sum` or left out. Otherwise required. |
+| `period` | object, required | `type`, `unit` and `count`. Form-encoded as `period[type]=calendar&period[unit]=week&period[count]=1`, or a JSON object. A day's `count` may be left out, meaning 1. `type` may be left out: it is then `fixed` for 2 days or more and `calendar` otherwise, never `untilMet`. |
 | `options` | list of ints | Choice only, and required there: the chosen options' places, at least one, each once. Form-encoded as `options[]=2&options[]=3`. |
 | `since` | date | The first day, not after today in the user's Nextcloud time zone. Missing: today. |
 
@@ -636,7 +639,8 @@ The checks run in this order, before anything is written: the track (404), the f
 |---|---|
 | 201 | The new goal object. |
 | 400 | `invalidValue`, naming the field: `Unknown value "x" for comparison` · `Yes/No and Choice goals take a whole number of days, 0 to 14 per 2 weeks` · `Counter goals take a whole number, 0 or more` · `Counter goals can be at most 2147483647` · `Number tracks take a number, such as 10.4` · `This track doesn't allow negative values` · `Between needs two values` · `value2 is only for between` · `At least starts at 1` · `The first value must be below the second` |
-| 400 | `Unknown value "x" for period type` (also a type that doesn't fit its unit: `calendar` on 2 days or more, `fixed` on a week or month) · `Unknown value "x" for period unit` · `Periods can be 1 to 99 days, weeks or months` · `aggregate is only for number tracks` · `Unknown value "x" for aggregate` · `A goal per day is always an average` · `Number goals need sum or average` · `options is only for choice tracks` · `Choice goals need at least one option` · `Choice tracks take the number of an option, from 1 to 4` · `An option can only be chosen once` · `Since must be a date as YYYY-MM-DD` · `Since can't be after today` |
+| 400 | `Unknown value "x" for period type` (also a type that doesn't fit its unit: `calendar` on 2 days or more, `fixed` on a week or month) · `Unknown value "x" for period unit` · `Periods can be 1 to 99 days, weeks or months` · `aggregate is only for number tracks` · `Unknown value "x" for aggregate` · `A goal per day is always an average` (before 3.4.0) · `Number goals need sum or average` · `options is only for choice tracks` · `Choice goals need at least one option` · `Choice tracks take the number of an option, from 1 to 4` · `An option can only be chosen once` · `Since must be a date as YYYY-MM-DD` · `Since can't be after today` |
+| 400 | Since 3.4.0, for `untilMet`: `A goal whose next period starts when it's met takes at least or exactly` · `A goal whose next period starts when it's met is always in total` · `A goal whose next period starts when it's met needs a value above 0` |
 | 404 | `trackNotFound`, `Track not found` |
 | 409 | `goalExists`, `This track already has a goal`, also when it has ended, as a goal changes through a new version · `requestInProgress` |
 | 422 | `idempotencyKeyReused` |
@@ -661,7 +665,7 @@ The checks run in this order, before anything is written: the track (404), the f
 
 *Since 3.3.0.* Either fixes a version in place or ends the current one:
 
-- **Fix:** every field of `POST /api/goals` but `trackId` and `since` replaces the version's own. Its dates stay, and its periods are evaluated again. A `period` without `type` keeps the version's type while it still fits the new unit and count.
+- **Fix:** every field of `POST /api/goals` but `trackId` and `since` replaces the version's own. Its dates stay, and its periods are evaluated again. A `period` without `type` keeps the version's type while it still fits the new unit and count, as `untilMet` always does.
 - **End:** `until` alone, the first day the goal no longer applies, after the version's `since` and not after today. The track's `goal` is then `null`.
 
 | Status | Answer |
@@ -743,12 +747,12 @@ Each track counts from a start day `S` to an end day `E`. `E` is the earliest of
 | Field | Meaning |
 |---|---|
 | `versionId` | The version of the open period, the one holding `E`. With none (the goal has ended), `versionId`, `period`, `progress`, `state`, `remaining`, `daysLeft` and `current` are `null`. |
-| `period` | The open period's first and last day. |
+| `period` | The open period's first and last day. With `untilMet`, `to` is the expected last day, before `E` when the goal is late. |
 | `progress` | The measure so far: days counted, a Counter's sum, or a Number's sum or average (a decimal, an average rounded to the track's decimal places). `null` with `noEntries`. |
 | `state` | See below. |
-| `remaining` | With `onTrack`, `neededToday` and `cantBeMet`: how much more is needed to reach the lower end, or how much is left below the upper end. `null` otherwise. |
-| `daysLeft` | The period's days from `E` on, `E` included unless it already counts. |
-| `neededAtDayStart` | Whether the goal needed a tick today as the day began: the `neededToday` rule without today's own entry, so ticking today doesn't change it. Never on an average or `atMost`; `false` with no current version, when `E` isn't today, and on an archived track. |
+| `remaining` | With `onTrack`, `neededToday`, `cantBeMet` and `overdue`: how much more is needed to reach the lower end, or how much is left below the upper end. `null` otherwise, and on an average. |
+| `daysLeft` | The period's days from `E` on, `E` included unless it already has an entry; on a Counter, always included. (Before 3.3.1, only a day that counted towards a Yes/No or Choice goal was left out.) With `untilMet`, 0 once the goal is reached or overdue. |
+| `neededAtDayStart` | Whether the goal needed a tick today as the day began: the `neededToday` rule without today's own entry, so ticking today doesn't change it. Also `true` when an `untilMet` goal was overdue as the day began. Never on an average or `atMost`; `false` with no current version, when `E` isn't today, and on an archived track. |
 | `current` | The current goal streak (`isStreak: true`) or goal break, `length` in periods, `null` before the first result. |
 | `longestStreak` | The longest goal streak, in periods. |
 | `periodsMet`, `periodsEvaluated` | Finished periods met, and finished periods with a result. |
@@ -757,17 +761,19 @@ Each track counts from a start day `S` to an end day `E`. `E` is the earliest of
 `state` is one of:
 
 - `onTrack`: not settled yet, with `remaining` to go.
-- `neededToday`: on a count, what is still needed equals the days left, today included and not yet counted; on a sum, the period's last day and not met yet.
-- `met`: an `atLeast` goal reached. Other comparisons are settled only when the period ends.
-- `cantBeMet`: on a count, more is needed than days are left. A sum never is.
-- `atLimit`, `overLimit`: at or above the upper end (`atMost`, `exactly`, `between`).
-- `noEntries`, `inProgress`: a Number average without, or with, entries so far.
+- `neededToday`: on a count, what is still needed equals the days left, today included and without an entry yet; on a sum, the period's last day and not met yet, on a Number without an entry yet.
+- `met`: the goal is met whatever the rest of the period brings, with any comparison (since 3.3.1; before, only an `atLeast` goal reached).
+- `cantBeMet`: on a count, more is needed than days are left. On a Number, the period's last day has its entry and the result is below the lower end (since 3.3.1). A Counter's sum never is. With `untilMet`, it means not by the expected last day.
+- `atLimit`, `overLimit`: at or above the upper end (`atMost`, `exactly`, `between`). An average is `overLimit` only once the period's last day has its entry (since 3.3.1).
+- `noEntries`, `inProgress`: a Number average without, or with, entries so far. `inProgress` is also an `atLeast` sum that is reached but that a later negative value could take back (since 3.3.1).
+- `overdue`: `untilMet` only, past the expected last day and not reached yet (since 3.4.0).
+- `reachedLate`: `untilMet` only, reached on `E`, after the expected last day (since 3.4.0). The period is missed.
 
 Later releases may add states. With a state a client doesn't know, `remaining`, `daysLeft` and `period` may be `null`.
 
-- **Goal streaks count periods.** `length` times `period.count` is the streak in days, weeks or months: 4 blocks of 3 days is a 12-day goal streak.
-- A finished period is met or missed; a Number average without entries has no result and is skipped. The open period never ends a goal streak, and joins it once `met`.
-- A goal streak carries on across versions with the same period (type, unit and count, a 1-day goal alike whichever its type). It starts afresh when the period changes, or when a whole day, week or month (the period's unit, whatever its count) had no goal.
+- **Goal streaks count periods.** `length` times `period.count` is the streak in days, weeks or months: 4 blocks of 3 days is a 12-day goal streak. `untilMet` periods have no fixed length, so show their number instead.
+- A finished period is met or missed; a Number average without entries has no result and is skipped. The open period never ends a goal streak, and joins it once `met`. An open `untilMet` period does end it, counting as missed, once it is `cantBeMet`, `overLimit`, `overdue` or `reachedLate`.
+- A goal streak carries on across versions with the same period (type, unit and count, a 1-day goal alike whether `calendar` or `fixed`). It starts afresh when the period changes, or when a whole day, week or month (the period's unit, whatever its count) had no goal.
 - `longestStreak`, `periodsMet` and `periodsEvaluated` cover every version with the current version's period.
 - **`progress` and `remaining` can exceed 32 bits** (99 months of 2147483647 a day).
 
@@ -952,7 +958,7 @@ An import runs in one transaction, so nothing is written when it fails. Every ch
 - A Yes/No value must be 1, and a counter's a whole number from 0 to 2147483647.
 - A track's `private` is read as the API's booleans are: missing or `null` is false (since 3.1.0).
 - A Number value (since 3.2.0) must be a JSON number with up to 3 decimal places within the limits, and is taken as stored, not rounded. A Choice value must be one of the track's places. The track settings are checked as when creating a track.
-- Each goal (since 3.3.0) is checked as `POST /api/goals` checks one (a Number's values at up to 3 decimal places, negatives allowed, as its ticks). A version without `period.type` takes the default, and a type that is unknown or doesn't fit its unit fails the file. Versions must be oldest first, each ended on or before the next one's `since`, none starting after today, and a track can have one goal, or the import fails (`Goals of "Weight" overlap on 2026-11-30`). A server without `features.goals` ignores the key and imports the rest.
+- Each goal (since 3.3.0) is checked as `POST /api/goals` checks one (a Number's values at up to 3 decimal places, negatives allowed, as its ticks). A version without `period.type` takes the default, and a type that is unknown or doesn't fit its unit fails the file. Versions must be oldest first, each ended on or before the next one's `since`, none starting after today, and a track can have one goal, or the import fails (`Goals of "Weight" overlap on 2026-11-30`). A server without `features.goals` ignores the key and imports the rest. One with it but without `features.goalsUntilMet` refuses a file with an `untilMet` goal or a 1-day `sum`.
 
 | Status | Answer |
 |---|---|
@@ -976,6 +982,17 @@ Extra 400 messages: `Not a valid Tickmate backup: missing tracks or ticks table`
 ## Changes by release
 
 Releases not listed changed only the web app or Nextcloud support.
+
+### 3.4.0 (18 December 2026)
+
+- Goals whose next period starts when the goal is met: `period.type` `untilMet`, for `atLeast` and `exactly`. Stats gain the states `overdue` and `reachedLate`. Flag `goalsUntilMet`.
+- `aggregate` `sum` on a Number goal with a 1-day period, where a day without an entry counts as 0.
+- An older server refuses a backup that holds either.
+
+### 3.3.1 (14 December 2026)
+
+- Goal states: `met` as soon as nothing left in the period can change it, with any comparison. A Number goal is settled once the period's last day has its entry, so it can be `cantBeMet`, and an average `met` or `overLimit`.
+- `daysLeft` leaves out today once it has an entry, except on a Counter.
 
 ### 3.3.0 (8 December 2026)
 

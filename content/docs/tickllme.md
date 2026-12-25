@@ -4,7 +4,7 @@ description = "MCP server that lets AI agents interact with Tickbuddy"
 weight = 3
 +++
 
-This page describes TickLLMe 0.3.0, released 10 December 2026.
+This page describes TickLLMe 0.4.0, released 18 December 2026.
 
 ## NAME
 
@@ -55,11 +55,13 @@ Writing a note replaces the day's note. Appending adds the text on a new line in
 
 A track can have a goal: a target it should meet in each period, such as "At least 3 times per week". Each period is met or missed, and a goal streak counts the periods met in a row ("3-week goal streak"). Tickbuddy works out how each goal stands, and the assistant reports it in Tickbuddy's own words rather than counting entries itself.
 
+A goal's next period can also start when the goal is met, such as "At least 1 time within 10 days". The period then ends on the day the goal is met, and the next starts the day after. A goal not met in time is overdue until it is met, and its period counts as missed.
+
 ## INSTALLATION
 
 ### Claude Desktop
 
-Download `tickllme-v0.3.0.mcpb` from the [latest release](https://github.com/martinhammer/tickllme/releases/latest) and add it under Extensions in Claude Desktop. Then sign in and choose the access level in the extension's settings (see SETTINGS). It runs on macOS, Windows and Linux.
+Download `tickllme-v0.4.0.mcpb` from the [latest release](https://github.com/martinhammer/tickllme/releases/latest) and add it under Extensions in Claude Desktop. Then sign in and choose the access level in the extension's settings (see SETTINGS). It runs on macOS, Windows and Linux.
 
 ### Claude Code
 
@@ -131,7 +133,7 @@ Each tool answers with JSON that includes `today`. An error comes back as one pl
 - `track`: only this track.
 
 `get_stats`
-- The statistics Tickbuddy shows on Analytics, per track: the total, the weekly mean, the last 7 days, and the current and longest streak and break. On number and choice tracks, the counts are of days with an entry. `maxValue` and `minValue` are the highest and lowest number on a number track, or place on a choice track with an ordered scale, and `null` on a choice track with a plain list. A track with a goal adds `goal`: how it stands in Tickbuddy's words (`standing`), its `state`, such as `neededToday`, the goal streak and the periods met.
+- The statistics Tickbuddy shows on Analytics, per track: the total, the weekly mean, the last 7 days, and the current and longest streak and break. On number and choice tracks, the counts are of days with an entry. `maxValue` and `minValue` are the highest and lowest number on a number track, or place on a choice track with an ordered scale, and `null` on a choice track with a plain list. A track with a goal adds `goal`: how it stands in Tickbuddy's words (`standing`), its `state`, such as `neededToday` or `overdue`, the goal streak and the periods met.
 - `track`: only this track. Default: every track. With a goal, also its earlier goals with their results.
 - `include_runs`: also list every streak and break. Needs `track`.
 - `from`, `to`: count only this period. Default: from the first tick to today. Comparing two years is two calls. A period needs a server with period statistics (feature flag `statsPeriod`).
@@ -190,7 +192,8 @@ Each tool answers with JSON that includes `today`. An error comes back as one pl
 - `value2`: `between` only. The upper end.
 - `period`: `day`, `week` or `month`. Required.
 - `every`: how many days, weeks or months one period holds, 1 to 99. Default: 1. Every 2 weeks is `every` 2 with `period` `week`.
-- `aggregate`: number only. `sum` (in total over the period) or `average` (of the days with an entry).
+- `aggregate`: number only. `sum` (in total over the period) or `average` (of the days with an entry). Default for 1 day: `average`; `sum` there needs a server with the feature flag `goalsUntilMet`. With `until_met`, always `sum`.
+- `until_met`: start the next period when the goal is met. `every` and `period` then say when it is expected to be met. Only with `atLeast` or `exactly`. Default: false, also when changing a goal that has it. Needs a server with the feature flag `goalsUntilMet`.
 - `options`: choice only. The options whose days count, each by its label, `"#N"` or N as a number.
 - `since`: the first day, only for a track without a goal. Default: today. A change to an existing goal always starts today.
 
@@ -235,7 +238,7 @@ Show who is signed in, at which server, where the sign-in comes from, and the Ti
 ```
 $ tickllme status
 Signed in as martin at https://cloud.example.com · from TickLLMe's settings
-Tickbuddy 3.3.0
+Tickbuddy 3.4.0
 ```
 
 ### help, --version
@@ -291,6 +294,7 @@ Things to ask your assistant:
 - "Tick the nightly backup and note it finished at 02:14." (level 2)
 - "Create a track called Coding and tick the days in 2026 I made a contribution on GitHub." (level 3)
 - "Set a goal to run at least 20 km a week." (level 3)
+- "Set a goal to water the plants within 10 days of the last time." (level 3)
 
 ## SEE ALSO
 
